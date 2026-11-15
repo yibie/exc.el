@@ -697,6 +697,11 @@ impl Cell {
                         obj.set_attributes(reader, e, true, &cell_reference, formula_shared_list);
                         self.cell_value.set_formula_obj(obj);
                     }
+                    // grid-table: an inline string's `<t/>` is the empty text,
+                    // as `<t></t>` is.
+                    b"t" => {
+                        self.set_value_string_crate(String::new());
+                    }
                     // A self-closing `<v/>` (written by Excel/LibreOffice for an
                     // empty cached value) still carries the cell's declared type, so
                     // an empty-string formula result must keep `t="str"` on write.

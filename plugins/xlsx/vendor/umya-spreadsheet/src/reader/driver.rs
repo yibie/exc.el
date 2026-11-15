@@ -8,7 +8,10 @@ use std::{
     string::FromUtf8Error,
 };
 
-use quick_xml::events::attributes::Attribute;
+use quick_xml::events::{
+    Event,
+    attributes::Attribute,
+};
 
 #[macro_export]
 macro_rules! xml_read_loop {
@@ -176,4 +179,95 @@ pub(crate) fn get_attribute(e: &quick_xml::events::BytesStart<'_>, key: &[u8]) -
 #[inline]
 pub(crate) fn get_attribute_value(attr: &Attribute) -> Result<String, FromUtf8Error> {
     String::from_utf8(attr.value.to_vec())
+}
+
+/// grid-table: Return DATA with each element written as a start tag
+/// followed at once by its end tag, `<x a="1"></x>`, written as the empty
+/// element `<x a="1"/>` it is.  The readers here were written for the
+/// second spelling, which Excel uses, and skip the first, which WPS and
+/// others write: a sheet read that way lost its relationships, merges,
+/// column widths and bold.  DATA that is not well-formed XML is returned
+/// as it is.
+pub fn collapse_empty_elements(data: Vec<u8>) -> Vec<u8> {
+    if !data.windows(3).any(|window| window == b"></") {
+        return data;
+    }
+    collapse(&data).unwrap_or(data)
+}
+
+fn collapse(data: &[u8]) -> Option<Vec<u8>> {
+    let mut reader = quick_xml::Reader::from_reader(data);
+    let mut writer = quick_xml::Writer::new(Vec::with_capacity(data.len()));
+    let mut pending: Option<quick_xml::events::BytesStart<'_>> = None;
+    loop {
+        let event = reader.read_event().ok()?;
+        if let Some(start) = pending.take() {
+            if let Event::End(ref end) = event {
+                if end.name() == start.name() {
+                    writer.write_event(Event::Empty(start)).ok()?;
+                    continue;
+                }
+            }
+            writer.write_event(Event::Start(start)).ok()?;
+        }
+        match event {
+            Event::Start(start) => pending = Some(start),
+            Event::Eof => break,
+            other => writer.write_event(other).ok()?,
+        }
+    }
+    Some(writer.into_inner())
+}
+
+/// grid-table: Return whether the part NAME of a package holds XML.
+pub(crate) fn is_xml_part(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.ends_with(".xml") || name.ends_with(".rels") || name.ends_with(".vml")
+}
+
+/// grid-table: Return the XML part PART, read whole, with its empty
+/// elements in the one spelling the readers take.
+pub(crate) fn xml_part<R: io::Read>(mut part: R) -> io::Result<io::Cursor<Vec<u8>>> {
+    let mut data = Vec::new();
+    part.read_to_end(&mut data)?;
+    Ok(io::Cursor::new(collapse_empty_elements(data)))
+}
+
+#[cfg(test)]
+mod collapse_tests {
+    use super::collapse_empty_elements;
+
+    fn collapse(xml: &str) -> String {
+        String::from_utf8(collapse_empty_elements(xml.as_bytes().to_vec())).unwrap()
+    }
+
+    #[test]
+    fn end_tag_pairs_become_empty_elements() {
+        assert_eq!(collapse(r#"<a><b x="1"></b></a>"#), r#"<a><b x="1"/></a>"#);
+        assert_eq!(collapse("<a><b></b><c></c></a>"), "<a><b/><c/></a>");
+        assert_eq!(collapse("<x:a></x:a>"), "<x:a/>");
+        // An element emptied by collapsing its child is not empty.
+        assert_eq!(collapse("<a><b></b></a>"), "<a><b/></a>");
+    }
+
+    #[test]
+    fn everything_else_is_kept() {
+        for xml in [
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<a/>",
+            "<t xml:space=\"preserve\"> </t>",
+            "<v>&amp;&lt;1&#10;</v>",
+            "<a><!-- c --></a>",
+            "<a><![CDATA[x]]></a>",
+            "<a x='1' y=\"&quot;\"><b/></a>",
+        ] {
+            assert_eq!(collapse(xml), xml);
+        }
+    }
+
+    #[test]
+    fn what_is_not_xml_is_returned_as_it_is() {
+        assert_eq!(collapse("<a></b></a>"), "<a></b></a>");
+        let data = vec![0x89, b'P', b'N', b'G', b'>', b'<', b'/', 0xff];
+        assert_eq!(collapse_empty_elements(data.clone()), data);
+    }
 }

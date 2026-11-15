@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use umya_spreadsheet::helper::coordinate::index_from_coordinate;
+use umya_spreadsheet::reader::xlsx::collapse_empty_elements;
 
 use crate::quote;
 
@@ -156,6 +157,10 @@ fn entry<R: Read + std::io::Seek>(
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)
         .map_err(|error| format!("{name}: {error}"))?;
+    // Read <x></x> as the <x/> it is, as umya reads the rest.
+    if name.ends_with(".xml") || name.ends_with(".rels") {
+        bytes = collapse_empty_elements(bytes);
+    }
     Ok(Some(bytes))
 }
 

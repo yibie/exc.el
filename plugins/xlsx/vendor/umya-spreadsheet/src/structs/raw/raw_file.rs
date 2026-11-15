@@ -11,6 +11,8 @@ use std::{
 use crate::{
     XlsxError,
     reader::driver::{
+        collapse_empty_elements,
+        is_xml_part,
         join_paths,
         zip_by_name,
     },
@@ -151,7 +153,12 @@ impl RawFile {
         }
 
         self.set_file_target(path_str);
-        self.file_data = buf;
+        // grid-table: an XML part has its empty elements in one spelling.
+        self.file_data = if is_xml_part(self.file_target()) {
+            collapse_empty_elements(buf)
+        } else {
+            buf
+        };
     }
 
     pub(crate) fn set_attributes_from_source<R: Read + io::Seek, P: AsRef<Path>>(
@@ -184,7 +191,12 @@ impl RawFile {
         };
         let mut buf = Vec::new();
         source.read_to_end(&mut buf)?;
-        self.file_data = buf;
+        // grid-table: an XML part has its empty elements in one spelling.
+        self.file_data = if is_xml_part(self.file_target()) {
+            collapse_empty_elements(buf)
+        } else {
+            buf
+        };
         Ok(())
     }
 

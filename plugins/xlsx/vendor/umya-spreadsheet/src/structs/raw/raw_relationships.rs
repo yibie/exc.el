@@ -16,6 +16,7 @@ use quick_xml::{
 use crate::{
     helper::const_str::REL_NS,
     reader::driver::{
+        collapse_empty_elements,
         join_paths,
         xml_read_loop,
         zip_by_name,
@@ -139,7 +140,8 @@ impl RawRelationships {
             let mut r = io::BufReader::new(file_path);
             let mut buf = Vec::new();
             r.read_to_end(&mut buf).unwrap();
-            io::Cursor::new(buf)
+            // grid-table: empty elements in the one spelling read here.
+            io::Cursor::new(collapse_empty_elements(buf))
         };
         let mut reader = Reader::from_reader(data);
         reader.config_mut().trim_text(true);

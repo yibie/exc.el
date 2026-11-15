@@ -486,7 +486,8 @@ impl AreaChartSeries {
                     }
                     b"c:marker" => {
                         let mut obj = Marker::default();
-                        obj.set_attributes(reader, e, false);
+                        // grid-table: `<c:marker/>` has no end tag to read to.
+                        obj.set_attributes(reader, e, _is_empty);
                         self.set_marker(obj);
                     }
                 b"c:spPr" => {

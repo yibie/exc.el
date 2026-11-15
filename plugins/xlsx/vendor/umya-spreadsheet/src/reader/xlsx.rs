@@ -6,6 +6,8 @@ use std::{
 };
 
 use super::driver;
+// grid-table: for a caller that reads a package's XML itself.
+pub use super::driver::collapse_empty_elements;
 use crate::{
     XlsxError,
     helper::const_str::{
@@ -91,6 +93,9 @@ fn read_reader_with_source<R: io::Read + io::Seek>(
     styles::read(&mut arv, &mut book)?;
 
     for sheet in book.sheet_collection_mut() {
+        // grid-table: a sheet without a relationship, or whose part the
+        // package lacks, is marked, so a reader can tell it from an empty one.
+        let mut found = false;
         for (rel_id, _, rel_target) in &workbook_rel {
             if sheet.r_id() != rel_id {
                 continue;
@@ -100,8 +105,10 @@ fn read_reader_with_source<R: io::Read + io::Seek>(
                 Some(source_file) => raw_worksheet.read_lazy(&mut arv, rel_target, source_file),
                 None => raw_worksheet.read(&mut arv, rel_target),
             }
+            found = !raw_worksheet.worksheet_file().file_data().is_empty();
             sheet.set_raw_data_of_worksheet(raw_worksheet);
         }
+        sheet.set_part_missing(!found);
     }
 
     if with_sheet_read {

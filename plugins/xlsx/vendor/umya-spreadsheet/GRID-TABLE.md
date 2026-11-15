@@ -31,6 +31,11 @@ spreadsheet projects (`make test-corpus`).
 | `structs/table.rs` | `set_columns` and `take_columns`, so a table can gain or lose columns when a sheet's columns are inserted or deleted; upstream could only change the columns in place | |
 | `helper/formula.rs`, `structs/workbook.rs` | Follow `split_address` returning the name it unquoted | |
 | `reader/xlsx/workbook_rels.rs`, `structs/raw/raw_relationships.rs`, `reader/xlsx/content_types.rs` | A `Relationship` or `Override` written with an end tag is read like one that closes itself; upstream skipped it, so a sheet whose relationship was spelled that way read as empty | WPS workbooks, issue #13 |
+| `reader/driver.rs` (`collapse_empty_elements`), the readers in `reader/xlsx/`, `structs/raw/raw_file.rs`, `structs/raw/raw_relationships.rs`, `reader/xlsx.rs` | Every XML part read has each `<x ...></x>` put as the `<x .../>` it is, the spelling the readers were written for. Upstream skipped the first in many places: with every empty element so written, 1,468 of 2,182 corpus workbooks read differently, losing merges, widths, bold, alignment and more | issue #13; the corpus with its empty elements rewritten |
+| `reader/xlsx.rs`, `structs/worksheet.rs` | A sheet the workbook names but has no part for, through a missing relationship or a missing file, is marked `part_missing()`; upstream left it to read as an empty sheet | issue #13 |
+| `structs/fills.rs`, `structs/differential_formats.rs`, `structs/shared_string_table.rs` | An empty `<fill/>`, `<dxf/>` or `<si/>` is kept as an entry; upstream dropped it, so every fill, format or shared string after it was read with the wrong index | `LIBRE_OFFICE-128382-0.xlsx` in the corpus, whose `<fill></fill>` the collapse above turns into `<fill/>` |
+| `structs/cell.rs` | An inline string's `<t/>` is read as the empty text, as `<t></t>` is | `56278.xlsx` in the corpus |
+| `structs/drawing/charts/area_chart_series.rs` | `<c:marker/>` is read without looking for an end tag; upstream panicked on it | `clone_sheet.xlsx` in the corpus |
 
 To move to a newer umya-spreadsheet, check whether each of these is
 fixed there, carry over the ones that are not, and run `make test-corpus`.

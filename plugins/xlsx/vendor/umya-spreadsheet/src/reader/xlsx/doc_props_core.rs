@@ -15,7 +15,7 @@ pub(crate) fn read<R: io::Read + io::Seek>(
     arv: &mut zip::ZipArchive<R>,
     wb: &mut Workbook,
 ) -> Result<(), XlsxError> {
-    let r = io::BufReader::new(match super::driver::zip_by_name(arv, ARC_CORE) {
+    let r = super::driver::xml_part(match super::driver::zip_by_name(arv, ARC_CORE) {
         Ok(v) => v,
         Err(zip::result::ZipError::FileNotFound) => {
             return Ok(());
@@ -23,7 +23,7 @@ pub(crate) fn read<R: io::Read + io::Seek>(
         Err(e) => {
             return Err(e.into());
         }
-    });
+    })?;
     let mut reader = Reader::from_reader(r);
     reader.config_mut().trim_text(true);
     let mut buf = Vec::new();

@@ -101,6 +101,16 @@ impl SharedStringTable {
         let mut n: usize = 0;
         xml_read_loop!(
             reader,
+            // grid-table: `<si/>` is a string too.  Dropping it would shift
+            // the index of every string after it.
+            Event::Empty(ref e) => {
+                if e.name().into_inner() == b"si" {
+                    let shared_string_item = SharedStringItem::default();
+                    self.map.insert(shared_string_item.hash_u64(), n);
+                    self.set_shared_string_item(shared_string_item);
+                    n += 1;
+                }
+            },
             Event::Start(ref e) => {
                 if e.name().into_inner() == b"si" {
                     let mut shared_string_item = SharedStringItem::default();

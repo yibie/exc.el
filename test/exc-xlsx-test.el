@@ -67,17 +67,120 @@
      (unwind-protect (progn ,@body)
        (when (file-exists-p ,var) (delete-file ,var)))))
 
+(defun exc-xlsx-test--literal (part)
+  "Return PART quoted, so that unzip takes [Content_Types].xml as no pattern."
+  (mapconcat (lambda (char)
+               (if (memq char '(?[ ?] ?* ?? ?\\))
+                   (concat "\\" (string char))
+                 (string char)))
+             part ""))
+
 (defun exc-xlsx-test--unzip (file part)
-  "Return PART of the xlsx FILE, as unzip gives it.
-A part named [Content_Types].xml is no pattern to unzip."
+  "Return PART of the xlsx FILE, as unzip gives it."
   (with-temp-buffer
-    (call-process "unzip" nil t nil "-p" file
-                  (mapconcat (lambda (char)
-                               (if (memq char '(?[ ?] ?* ?? ?\\))
-                                   (concat "\\" (string char))
-                                 (string char)))
-                             part ""))
+    (call-process "unzip" nil t nil "-p" file (exc-xlsx-test--literal part))
     (buffer-string)))
+
+(defun exc-xlsx-test--edit-part (file part edit)
+  "Replace PART of the xlsx FILE by what EDIT leaves in a buffer of it.
+EDIT is called with no arguments in a buffer holding PART."
+  (let ((dir (make-temp-file "exc-xlsx-part-" t)))
+    (unwind-protect
+        (progn
+          (call-process "unzip" nil nil nil "-o" "-q" file
+                        (exc-xlsx-test--literal part) "-d" dir)
+          (let ((xml (expand-file-name part dir)))
+            (with-temp-file xml
+              (insert-file-contents xml)
+              (goto-char (point-min))
+              (funcall edit)))
+          (let ((default-directory (file-name-as-directory dir)))
+            (call-process "zip" nil nil nil "-q" file part)))
+      (delete-directory dir t))))
+
+(defun exc-xlsx-test--small-workbook (file)
+  "Write to FILE a workbook of one sheet, Data, holding 7 1 / 8 2."
+  (exc-xlsx-write-workbook
+   (exc-workbook-create
+    (list (cons "Data" (make-exc-default-data-source
+                        '("" "") '(("7" "1") ("8" "2"))))))
+   file))
+
+(defun exc-xlsx-test--cells (file sheet)
+  "Return the raw values of the first two rows and columns of SHEET in FILE."
+  (let ((source (exc-xlsx-create-data-source file sheet)))
+    (list (exc-get-row-count source) (exc-get-column-count source)
+          (exc-xlsx-test--raw source 0 0) (exc-xlsx-test--raw source 1 1))))
+
+(ert-deftest exc-xlsx-test-relationship-with-an-end-tag ()
+  "A relationship written with an end tag reads like one closing itself.
+WPS can write <Relationship ...></Relationship>; it used to leave the
+sheet it names empty."
+  (skip-unless exc-xlsx-test--available)
+  (exc-xlsx-test--with-file file
+    (exc-xlsx-test--small-workbook file)
+    (let ((before (exc-xlsx-test--cells file "Data")))
+      (should (equal (nthcdr 2 before) '("7" "2")))
+      (dolist (part '("xl/_rels/workbook.xml.rels" "[Content_Types].xml"))
+        (exc-xlsx-test--edit-part
+         file part
+         (lambda ()
+           (while (re-search-forward
+                   "<\\(Relationship\\|Override\\)\\( [^>]*?\\) */>" nil t)
+             (replace-match "<\\1\\2></\\1>" t)))))
+      (should (string-match-p "></Relationship>"
+                              (exc-xlsx-test--unzip
+                               file "xl/_rels/workbook.xml.rels")))
+      (should (equal (exc-xlsx-test--cells file "Data") before)))))
+
+(ert-deftest exc-xlsx-test-empty-elements-with-end-tags ()
+  "A workbook whose empty elements all have end tags reads the same.
+<b></b>, <mergeCell ...></mergeCell> and <col ...></col> used to be
+skipped, losing bold, merges and widths."
+  (skip-unless exc-xlsx-test--available)
+  (exc-xlsx-test--with-file file
+    (copy-file exc-xlsx-test--fixture file)
+    (let* ((sheets (exc-xlsx-sheet-names file))
+           (before (mapcar (lambda (sheet) (exc-xlsx-module-read file sheet))
+                           sheets)))
+      (dolist (part (split-string
+                     (shell-command-to-string
+                      (format "unzip -Z1 %s" (shell-quote-argument file)))
+                     "\n" t))
+        (when (string-match-p "\\.\\(xml\\|rels\\)\\'" part)
+          (exc-xlsx-test--edit-part
+           file part
+           (lambda ()
+             (while (re-search-forward
+                     "<\\([A-Za-z_][-A-Za-z0-9_:.]*\\)\\(\\(?:[ \t\r\n][^<>]*?\\)?\\)[ \t\r\n]*/>"
+                     nil t)
+               (replace-match "<\\1\\2></\\1>" t))))))
+      (should (string-match-p "></mergeCell>"
+                              (exc-xlsx-test--unzip
+                               file "xl/worksheets/sheet1.xml")))
+      (should (equal (mapcar (lambda (sheet) (exc-xlsx-module-read file sheet))
+                             sheets)
+                     before)))))
+
+(ert-deftest exc-xlsx-test-sheet-without-a-part ()
+  "A sheet the workbook names but cannot find is an error, not an empty grid."
+  (skip-unless exc-xlsx-test--available)
+  ;; No relationship for the sheet's r:id.
+  (exc-xlsx-test--with-file file
+    (exc-xlsx-test--small-workbook file)
+    (exc-xlsx-test--edit-part
+     file "xl/workbook.xml"
+     (lambda ()
+       (while (re-search-forward "r:id=\"[^\"]*\"" nil t)
+         (replace-match "r:id=\"rIdMissing\"" t t))))
+    (should (equal (exc-xlsx-sheet-names file) '("Data")))
+    (should-error (exc-xlsx-create-data-source file "Data")))
+  ;; A relationship to a part the package lacks.
+  (exc-xlsx-test--with-file file
+    (exc-xlsx-test--small-workbook file)
+    (call-process "zip" nil nil nil "-q" "-d" file "xl/worksheets/sheet1.xml")
+    (should (equal (exc-xlsx-sheet-names file) '("Data")))
+    (should-error (exc-xlsx-create-data-source file "Data"))))
 
 (defun exc-xlsx-test--raw (source row col)
   "Return the raw value at ROW and COL of SOURCE."

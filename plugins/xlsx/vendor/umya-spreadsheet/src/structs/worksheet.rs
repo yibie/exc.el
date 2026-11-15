@@ -82,6 +82,9 @@ use crate::{
 #[derive(Clone, Debug, Default)]
 pub struct Worksheet {
     raw_data_of_worksheet:             Option<RawWorksheet>,
+    // grid-table: set when the workbook names this sheet but its part
+    // could not be found, so the sheet is not taken for an empty one.
+    part_missing:                      bool,
     r_id:                              Box<str>,
     sheet_id:                          Box<str>,
     title:                             Box<str>,
@@ -2619,6 +2622,21 @@ impl Worksheet {
     #[inline]
     pub(crate) fn has_defined_names(&self) -> bool {
         !self.defined_names().is_empty()
+    }
+
+    /// grid-table: whether the workbook names this sheet but has no part
+    /// for it, through a missing relationship or a missing file.  Such a
+    /// sheet reads as empty, which it is not.
+    #[inline]
+    #[must_use]
+    pub fn part_missing(&self) -> bool {
+        self.part_missing
+    }
+
+    #[inline]
+    pub(crate) fn set_part_missing(&mut self, value: bool) -> &mut Self {
+        self.part_missing = value;
+        self
     }
 
     #[inline]

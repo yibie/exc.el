@@ -83,6 +83,13 @@ impl Fills {
     ) {
         xml_read_loop!(
             reader,
+            // grid-table: `<fill/>` is a fill too.  Dropping it would shift
+            // the index of every fill after it.
+            Event::Empty(ref e) => {
+                if e.name().into_inner() == b"fill" {
+                    self.set_fill(Fill::default());
+                }
+            },
             Event::Start(ref e) => {
                 if e.name().into_inner() == b"fill" {
                     let mut obj = Fill::default();

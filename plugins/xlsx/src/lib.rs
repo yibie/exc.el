@@ -496,6 +496,18 @@ fn read(path: String, sheet: String) -> Result<String> {
     if !has_sheet(&book, &sheet) {
         return Err(fail(format!("no sheet {} in {}", sheet, path)));
     }
+    // A sheet the workbook names but whose part cannot be found would read
+    // as an empty grid; say so instead.
+    if book
+        .sheet_collection_no_check()
+        .iter()
+        .any(|target| target.name() == sheet && target.part_missing())
+    {
+        return Err(fail(format!(
+            "sheet {} of {} has no worksheet part; the file may be damaged",
+            sheet, path
+        )));
+    }
     book.read_sheet_by_name(&sheet);
     let mut out = String::new();
     push_sheet(

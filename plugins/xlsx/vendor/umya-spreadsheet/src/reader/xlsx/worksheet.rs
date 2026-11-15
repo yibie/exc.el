@@ -15,6 +15,7 @@ use super::{
     driver::{
         get_attribute,
         get_attribute_value,
+        xml_part,
         xml_read_loop,
         zip_by_name,
     },
@@ -57,7 +58,7 @@ pub(crate) fn read(
                 &mut archive,
                 raw_data_of_worksheet.worksheet_file().file_target(),
             )?;
-            let reader = io::BufReader::new(source);
+            let reader = xml_part(source)?;
             return read_from_reader(
                 worksheet,
                 reader,
@@ -302,7 +303,7 @@ pub(crate) fn read_lite(
                 raw_data_of_worksheet.worksheet_file().file_target(),
             )
             .unwrap();
-            let reader = io::BufReader::new(source);
+            let reader = xml_part(source).unwrap();
             return read_lite_from_reader(reader, shared_string_table, stylesheet);
         }
     }
@@ -376,7 +377,7 @@ where
                 &mut archive,
                 raw_data_of_worksheet.worksheet_file().file_target(),
             )?;
-            let reader = io::BufReader::new(source);
+            let reader = xml_part(source)?;
             read_cells_stream_from_reader(reader, shared_string_table, stylesheet, callback);
             return Ok(());
         }

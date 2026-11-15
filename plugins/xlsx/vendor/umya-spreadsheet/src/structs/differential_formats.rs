@@ -98,6 +98,13 @@ impl DifferentialFormats {
     ) {
         xml_read_loop!(
             reader,
+            // grid-table: `<dxf/>` is a format too.  Dropping it would shift
+            // the index of every format after it.
+            Event::Empty(ref e) => {
+                if e.name().into_inner() == b"dxf" {
+                    self.set_differential_format(DifferentialFormat::default());
+                }
+            },
             Event::Start(ref e) => {
                 if e.name().into_inner() == b"dxf" {
                     let mut obj = DifferentialFormat::default();
