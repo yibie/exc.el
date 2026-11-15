@@ -146,7 +146,9 @@ impl RawRelationships {
 
         xml_read_loop!(
             reader,
-            Event::Empty(ref e) => {
+            // grid-table: <Relationship ...></Relationship> is the same
+            // element as <Relationship .../>; upstream read only the latter.
+            Event::Empty(ref e) | Event::Start(ref e) => {
                 if e.name().into_inner() == b"Relationship" {
                     let mut obj = RawRelationship::default();
                     obj.set_attributes(&mut reader, e, arv, base_path, source_file);

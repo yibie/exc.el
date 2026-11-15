@@ -37,7 +37,9 @@ pub(crate) fn read<R: io::Read + io::Seek>(
 
     xml_read_loop!(
         reader,
-        Event::Empty(ref e) => {
+        // grid-table: <Relationship ...></Relationship> is the same
+        // element as <Relationship .../>; upstream read only the latter.
+        Event::Empty(ref e) | Event::Start(ref e) => {
             let (namespace, local_name) = reader.resolver().resolve_element(e.name());
             if namespace == ResolveResult::Bound(Namespace(REL_NS.as_bytes()))
                 && local_name.as_ref() == b"Relationship"
@@ -99,6 +101,22 @@ mod tests {
         let xml = format!(
             "<{prefix}Relationships {declaration}=\"{REL_NS}\"><{prefix}Relationship Id=\"rId1\" \
              Type=\"worksheet\" Target=\"/xl/worksheets/sheet1.xml\"/></{prefix}Relationships>"
+        );
+        assert_eq!(
+            relationships(&xml),
+            vec![(
+                "rId1".to_string(),
+                "worksheet".to_string(),
+                "worksheets/sheet1.xml".to_string(),
+            )]
+        );
+    }
+
+    #[test]
+    fn explicit_end_tag_reads_like_self_closing() {
+        let xml = format!(
+            "<Relationships xmlns=\"{REL_NS}\"><Relationship Id=\"rId1\" Type=\"worksheet\" \
+             Target=\"worksheets/sheet1.xml\"></Relationship></Relationships>"
         );
         assert_eq!(
             relationships(&xml),

@@ -30,6 +30,7 @@ spreadsheet projects (`make test-corpus`).
 | `writer/xlsx/table.rs` | A column name's line breaks are written as character references, which a reader would otherwise turn into spaces; a one-cell table's `ref` is that cell; a style with no name is written without `name=""` | xlsxwriter `table18.xlsx`, POI `SingleCellTable.xlsx` |
 | `structs/table.rs` | `set_columns` and `take_columns`, so a table can gain or lose columns when a sheet's columns are inserted or deleted; upstream could only change the columns in place | |
 | `helper/formula.rs`, `structs/workbook.rs` | Follow `split_address` returning the name it unquoted | |
+| `reader/xlsx/workbook_rels.rs`, `structs/raw/raw_relationships.rs`, `reader/xlsx/content_types.rs` | A `Relationship` or `Override` written with an end tag is read like one that closes itself; upstream skipped it, so a sheet whose relationship was spelled that way read as empty | WPS workbooks, issue #13 |
 
 To move to a newer umya-spreadsheet, check whether each of these is
 fixed there, carry over the ones that are not, and run `make test-corpus`.
